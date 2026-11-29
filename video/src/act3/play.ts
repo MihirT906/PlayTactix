@@ -6,7 +6,7 @@
 import type { Pt } from '../anim'
 
 export type Team = 'b' | 'r'
-type Keys = [m: number, x: number, y: number][]
+export type Keys = [m: number, x: number, y: number][]
 
 export const MOVE_END = 5.6 // the clip's length, in move time
 
@@ -60,7 +60,7 @@ export const PASS_OPTIONS: { to: number; p: number }[] = [
 ]
 
 /** Smooth curve through the keys (cubic Hermite with Catmull-Rom tangents), held at the ends. */
-function spline(m: number, keys: Keys): Pt {
+export function spline(m: number, keys: Keys): Pt {
   if (m <= keys[0][0]) return { x: keys[0][1], y: keys[0][2] }
   const last = keys[keys.length - 1]
   if (m >= last[0]) return { x: last[1], y: last[2] }

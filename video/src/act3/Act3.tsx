@@ -1,67 +1,75 @@
-// Act 3: The payoff. Opens on black after Act 2. Each feature gets a title card first (a line centred on black),
-// then the feature itself, done in the app the way a user would: the cursor opens panels from the left rail, picks
-// overlays and tools, clicks players and plays the clip.
-// 3.0 finds the moment in the Moments panel, 3.1 marks the play up four ways in a grid, 3.2 reads the numbers
-// (Pass Probability, xThreat, the goal), 3.3 builds the clip (Pitch Control, then Player Focus on the scorer) and
-// watches it, and 3.4 saves it.
-import { AbsoluteFill, useCurrentFrame } from 'remotion'
-import { FPS, type Key, clamp01, hump, lerp, linear, progress, track } from '../anim'
-import { AppBar, BH, Broadcast } from '../match/Broadcast'
+// Act 3: The payoff. Opens on black after Act 2. Each feature gets a title card, then is shown:
+//  Find the moment: in the app, on a real match (../match/games.ts): Moments, the real `36:44 · 9s · Led to goal`
+//    card (Victory's counter), Back.
+//  Add tactical overlays: four overlays at once in a grid, each on its own made-up play (./OverlayGrid.tsx).
+//  Draw on it: in the app, on a made-up move (../match/plays.ts) against a flat back four. Link Players joins the
+//    back four; Draw Arrow marks 7's run in behind it; play on, and 7 runs onto the arrow.
+//  Read the numbers: a real match, Wellington at Western Sydney (58:39). Pass Probability on Payne's options (the
+//    pullback 98%, the near-post cross 26%, the far post 45% and 44%), then Insights: Nagasawa's near-post run has
+//    the most threat.
+//  Build the clip: back on the made-up move, Insights open. Drag the clip's end out past the goal, then play it at
+//    2x: the pass to 7's run, the cross with Pass Probability on 7's options, and 9's finish.
+// Then a straight cut to the split-screen payoff (./Payoff.tsx).
+import { AbsoluteFill, Sequence, useCurrentFrame } from 'remotion'
+import { type Key, lerp, linear, progress, track } from '../anim'
+import { AppBar } from '../match/Broadcast'
+import { VF, VIC, WEL, WF } from '../match/games'
+import type { MatchData } from '../match/match'
+import { MF, MOVE, MOVE_ARROW, MV } from '../match/plays'
 import { CARD_LEN, type Card, TitleCard } from '../TitleCard'
-import { A, BAR_BOTTOM, PANEL_W, RAIL_W, SAVE_BUTTON } from './layout'
-import { C, type Layers, PitchView, type Rect, type View, lerpRect, lerpView } from './Pitch'
-import { MOVE_END, PAUSE_AT, RUNNER, SHOT, playerPos, xThreat, xThreatStep } from './play'
+import { type Arrow, type HeroLayers, HeroPitch, type Link } from './HeroPitch'
+import { type Bar, HeroTimeline, type Span, barPoint, playButton, rulerAt, timelineTop } from './HeroTimeline'
+import { A, BAR_BOTTOM, PANEL_W, RAIL_W } from './layout'
+import { GRID_LEN, OverlayGrid } from './OverlayGrid'
+import { Payoff, PAYOFF_LEN } from './Payoff'
+import { C, type Rect, type View } from './Pitch'
 import { BACK_BUTTON, MomentsPanel, OverlaysPanel, Rail, momentCard, overlayRow, railButton } from './Sidebar'
-import { type Bar, CellLabel, Cursor, TIMELINE_H, Timeline, Toast, XThreatCard, playButton } from './Ui'
+import { Cursor } from './Ui'
 
 type XY = [number, number]
 
+// ---------------- The three projects ----------------
+// Victory (real) for Find the moment, the made-up move for Draw on it and Build the clip, Wellington (real) for Read
+// the numbers.
+
+type Project = 'vic' | 'grid' | 'move' | 'wel'
+const MROWS = ['Moments', 'Link Players', 'Draw Arrow', 'Pass Probability'] as const
+const WROWS = ['Moments', 'Pass Probability'] as const
+const MSPAN: Span = { start: MF.start, end: MF.end + 2 }
+const WMOMENT = WEL.moments[0]
+const WSPAN: Span = { start: WMOMENT.start, end: WMOMENT.stop }
+const PICK = VIC.moments.findIndex((m) => m.time === '36:44')
+const matchName = (m: MatchData) => `${m.teams.h.name} v ${m.teams.a.name}`
+
 // ---------------- Layouts ----------------
 
-/** The timeline's top: Insights only (3.2), and with the Clip rows too (3.3 on). */
-const T1 = 1080 - TIMELINE_H.insights
-const T2 = 1080 - TIMELINE_H.full
 const SCREEN_RECT: Rect = { x: 0, y: 0, w: 1920, h: 1080 }
+const MT0 = timelineTop(0, MROWS) // the move's timeline, Clip rows only
+const MT1 = timelineTop(1, MROWS) // with Insights open
 
 /** The pitch (with its margin) fitted into a box. */
 const fitView = (left: number, top: number, right: number, bottom: number): View => {
   const pad = 12
   return { cx: (left + right) / 2, cy: (top + bottom) / 2, k: Math.min((right - left - 2 * pad) / 116, (bottom - top - 2 * pad) / 76) }
 }
+const onPitch = (view: View, p: { x: number; y: number }): XY => [view.cx + view.k * p.x, view.cy - view.k * p.y]
+// The plot beside the rail, over the move's Clip timeline: where the cursor clicks players and draws.
+const RAIL_VIEW = fitView(RAIL_W, BAR_BOTTOM, 1920, MT0)
 
-/** Where a player stands on the plot while the clip is built, for the cursor to click. */
-const BUILD_VIEW = fitView(RAIL_W, BAR_BOTTOM, 1920, T2)
-const onPitch = (i: number, m: number): XY => {
-  const p = playerPos(i, m)
-  return [BUILD_VIEW.cx + BUILD_VIEW.k * p.x, BUILD_VIEW.cy - BUILD_VIEW.k * p.y]
-}
-
-// 3.1: the 2x2 grid, beside the rail. Each cell is framed on the attacking end, where the move happens.
-const GUTTER = 14
-const CELL_W = (1920 - RAIL_W - 3 * GUTTER) / 2
-const CELL_H = (1080 - BAR_BOTTOM - 3 * GUTTER) / 2
-const CELL_K = 7.6
-const CELL_FOCUS = { x: 8, y: -8 }
-type Cell = { rect: Rect; view: View; label: string; color: string; layer: keyof Layers; order: number }
-const cell = (col: number, row: number, label: string, color: string, layer: keyof Layers, order: number): Cell => {
-  const rect = { x: RAIL_W + GUTTER + col * (CELL_W + GUTTER), y: BAR_BOTTOM + GUTTER + row * (CELL_H + GUTTER), w: CELL_W, h: CELL_H }
-  const view = { cx: rect.x + rect.w / 2 - CELL_K * CELL_FOCUS.x, cy: rect.y + rect.h / 2 + CELL_K * CELL_FOCUS.y, k: CELL_K }
-  return { rect, view, label, color, layer, order }
-}
-// Drawn bottom-right first so the top-left cell (Pitch Control, which stays on into 3.2) ends up on top.
-const CELLS: Cell[] = [
-  cell(1, 1, 'Player Focus', C.mark, 'playerFocus', 3),
-  cell(0, 1, 'Link Players', C.mark, 'linkPlayers', 2),
-  cell(1, 0, 'Team Shape', C.awayShade, 'teamShape', 1),
-  cell(0, 0, 'Pitch Control', C.homeShade, 'pitchControl', 0),
-]
+// The drawings, in pitch metres where they were made: the back four's line, and 7's run in behind it.
+const ARROW_FROM = MOVE_ARROW.from
+const ARROW_TO = MOVE_ARROW.to
+const BUILD_FROM = MF.buildFrom
+const PLAY_END = MF.buildTo
+const BUILD_SPEED = 2
 
 // ---------------- The script ----------------
-// The cursor's moves and clicks, in order. Each step advances the clock; the app's state below is keyed off the
-// frames recorded here (M), so retiming a step moves everything after it.
+// The cursor's moves and clicks, in order. Each step advances the clock; the app's state is keyed off the frames
+// recorded here (M), so retiming a step moves everything after it.
 
 const CURSOR: [number, XY][] = []
 const CLICKS: number[] = []
+const HELD: [number, number][] = [] // mouse held down (a drag)
 const M: Record<string, number> = {}
 const CARDS: Card[] = []
 let t = 0
@@ -92,7 +100,29 @@ const click = (name: string) => {
   key()
   CLICKS.push(t)
   M[name] = t
-  t += 8
+  t += 6
+}
+/** Press where the cursor is, drag to `to` over d frames, release. */
+const drag = (name: string, to: XY, d: number) => {
+  key()
+  M[`${name}Down`] = t
+  t += 3
+  key()
+  t += d
+  pos = to
+  key()
+  M[`${name}Up`] = t
+  HELD.push([M[`${name}Down`], t])
+  t += 3
+}
+/** Play from frame `from` to `to` at `speed`x real speed: click play, and it pauses on the frame. */
+const playTo = (name: string, from: number, to: number, speed = 1) => {
+  click(name)
+  M[`${name}From`] = from
+  M[`${name}To`] = to
+  const frames = Math.round(((to - from) * 30) / 10 / speed)
+  t += frames - 6
+  M[`${name}End`] = M[name] + 2 + frames
 }
 /** A title card. The first one starts on black (Act 2 ends on black). */
 const card = (lead: string, accent: string, name: string) => {
@@ -104,293 +134,240 @@ const card = (lead: string, accent: string, name: string) => {
   M[`${name}Reveal`] = t
 }
 
-const GRID_LEN = 186 // 3.1 runs this long after its card
-const PLAY_ON_LEN = 96 // 3.2: from the pause to just after the goal
-const FOCUS_AT = 2.3 // 3.3: where play is paused to put Player Focus on the scorer (the pass is on its way to him)
-const PLAY_TO_FOCUS = 66 // 3.3: frames from the start of the clip to that pause
-const PLAY_ON_TO_END = 100 // 3.3: frames from there to the end of the clip
-
-// 3.0 Find the moment: three clicks
-card('Find the', 'moment.', 'c0')
+// Find the moment: three clicks
+card('No more scrubbing.', 'Find the moment.', 'c0')
 jump([1100, 640])
-wait(16)
-move(railButton('Moments'), 16)
+wait(8)
+move(railButton('Moments'), 9)
 click('moments')
-wait(14)
-move(momentCard(3), 18)
-wait(4)
+wait(8)
+move(momentCard(PICK), 10)
+wait(3)
 click('pick')
-wait(32)
-move(BACK_BUTTON, 16)
+wait(16)
+move(BACK_BUTTON, 9)
 click('back0')
-wait(18)
+wait(6)
 
-// 3.1 Mark up the play (no cursor: the grid shows what the tools draw)
-card('Mark up the', 'play.', 'c1')
+// Add tactical overlays: the grid of four
+card('Add tactical', 'overlays.', 'c1')
+mark('grid')
 wait(GRID_LEN)
 
-// 3.2 Read the numbers
-card('Read the', 'numbers.', 'c2')
-jump([1150, 600])
-wait(24)
-move(railButton('Overlays'), 18)
-click('overlays1')
-wait(16)
-move(overlayRow('Pass Probability'), 16)
-click('passProb')
-wait(30)
-move(BACK_BUTTON, 16)
-click('back1')
-wait(10)
-move([1450, 760], 24)
-wait(26)
-move(playButton(T1), 18)
-click('play1')
-wait(PLAY_ON_LEN + 12)
-
-// 3.3 Build the clip: an overlay, play on, follow the scorer, watch it through
-card('Build the', 'clip.', 'c3')
+// Draw on it: on the made-up move, Link Players along the flat back four and an arrow for 7's run, then play on
+card('Draw', 'on it.', 'c2')
 jump([1200, 600])
-wait(26)
-move(railButton('Overlays'), 18)
-click('overlays2')
-wait(14)
-move(overlayRow('Pitch Control'), 16)
-click('pc')
-wait(26)
-move(BACK_BUTTON, 16)
-click('back2')
-wait(10)
-move(playButton(T2), 20)
-click('play2')
-wait(PLAY_TO_FOCUS - 6)
-click('pause2')
-wait(6)
-move(railButton('Player Focus'), 18)
-click('focusTool')
 wait(4)
-move(onPitch(RUNNER, FOCUS_AT), 16)
-click('focus')
-wait(28)
-move(playButton(T2), 20)
-click('play3')
-wait(PLAY_ON_TO_END + 28)
+move(railButton('Link Players'), 9)
+click('linkTool')
+wait(3)
+const backAt = (n: number): XY => onPitch(RAIL_VIEW, MOVE.playerPos(MV.BACK_FOUR[n], MF.drawAt))
+move(backAt(0), 9)
+click('l1a')
+move(backAt(1), 6)
+click('l1b')
+click('l2a')
+move(backAt(2), 6)
+click('l2b')
+click('l3a')
+move(backAt(3), 6)
+click('l3b')
+wait(6)
+move(railButton('Draw Arrow'), 9)
+click('arrowTool')
+wait(3)
+move(onPitch(RAIL_VIEW, ARROW_FROM), 9)
+drag('arrow', onPitch(RAIL_VIEW, ARROW_TO), 16)
+wait(8)
+move(playButton(MT0), 10)
+playTo('play2', MF.drawAt, MF.receive)
+click('pause2')
+wait(12)
 
-// 3.4 Save it
-card('Save it.', 'Share it.', 'c4')
-jump([1500, 640])
+// Read the numbers: Wellington at Western Sydney, Payne's options
+card('Read the', 'numbers.', 'c3')
+jump([1150, 600])
+wait(6)
+move(railButton('Overlays'), 9)
+click('overlays2')
+wait(5)
+move(overlayRow('Pass Probability'), 8)
+click('passProb')
+wait(34)
+move(BACK_BUTTON, 8)
+click('back2')
+wait(3)
+move(railButton('Insights'), 8)
+click('insights')
+wait(40)
+
+// Build the clip: back on the move, Insights open. Drag the end out past the goal, then play it at 2x.
+card('Build the', 'clip.', 'c4')
+jump([1200, 640])
+wait(8)
+move(barPoint(MSPAN, 1, MROWS, 'Moments', MF.clipEnd - 1), 11)
+drag('trim', barPoint(MSPAN, 1, MROWS, 'Moments', MF.clipExtended - 1), 12)
+wait(6)
+move(rulerAt(MSPAN, MT1, BUILD_FROM), 10)
+click('seek2')
+wait(3)
+move(playButton(MT1), 10)
+playTo('play3', BUILD_FROM, PLAY_END, BUILD_SPEED)
 wait(10)
-move([SAVE_BUTTON.x, SAVE_BUTTON.y], 18)
-click('save')
-wait(28)
-mark('shrink')
-wait(24)
+
+// Straight to the payoff: show your squad, show your mates.
+mark('payoff')
+wait(PAYOFF_LEN)
 
 export const ACT3_DURATION = t
 
 // ---------------- Timing derived from the script ----------------
 
-const SHRINK = [M.shrink, M.shrink + 24] as const
-const SWITCH = [M.pick + 2, M.pick + 12] as const // the live match gives way to the picked moment
-const G = M.c1Reveal
-const GRID = { split: [G + 4, G + 20] as const, play: [G + 20, G + 150] as const, close: [G + 156, G + 172] as const, labels: [G + 20, G + 28, G + 148, G + 156] as const }
-const TO_L1 = [M.c2Reveal + 4, M.c2Reveal + 26] as const
-const TO_L2 = [M.c3Reveal + 4, M.c3Reveal + 24] as const
-const JUMP_TO_START = TO_L2[1]
-const PLAY1 = M.play1 + 2
-const PLAY2 = M.play2 + 2
-const PLAY3 = M.play3 + 2
+const SWITCH = [M.pick + 2, M.pick + 10] as const // the live match gives way to the picked moment
+const TO_INSIGHTS = [M.insights + 2, M.insights + 18] as const
 
-// Until a moment is picked, the plot is a live match, well away from the move.
-const LIVE_FROM = 4060.2
-const liveTime = (f: number) => LIVE_FROM + (f - M.c0Reveal) / FPS
-// The broadcast picture at tilt 1: the pitch centre and pixels per metre, in its own 640x356 units.
-const LIVE = { cx: 320, cy: BH / 2 + 14, k: 1000 / 238 }
+/** A stretch of play, from a play click to the frame it pauses on. */
+const played = (f: number, name: string) => track(f, [[M[name] + 2, M[`${name}From`]], [M[`${name}End`], M[`${name}To`]]], linear)
 
-/** Move time on the pitch at frame f. */
-function moveTime(f: number) {
-  if (f < GRID.play[0]) return 0
-  if (f < GRID.play[1]) return track(f, [[GRID.play[0], 0], [GRID.play[1], PAUSE_AT]], linear)
-  if (f < PLAY1) return PAUSE_AT // paused for the passing options
-  if (f < JUMP_TO_START) return track(f, [[PLAY1, PAUSE_AT], [PLAY1 + PLAY_ON_LEN, 4.9]], linear)
-  if (f < PLAY3) return track(f, [[PLAY2, 0], [PLAY2 + PLAY_TO_FOCUS, FOCUS_AT]], linear)
-  return track(f, [[PLAY3, FOCUS_AT], [PLAY3 + PLAY_ON_TO_END, MOVE_END]], linear)
+/** What's on screen at frame f. Each switch happens while a title card has the screen black. */
+function projectAt(f: number): Project {
+  const black = (name: string) => M[name] + 20
+  if (f < black('c1')) return 'vic'
+  if (f < black('c2')) return 'grid'
+  if (f < black('c3')) return 'move'
+  if (f < black('c4')) return 'wel'
+  return 'move'
+}
+const building = (f: number) => f >= M.c4 + 20
+
+/** The tracking frame on the plot at frame f. */
+function dfAt(f: number) {
+  const p = projectAt(f)
+  if (p === 'wel') return WF.options
+  if (p === 'vic') return f < SWITCH[1] ? 21950 + Math.max(0, f - M.c0Reveal) / 3 : VF.clipStart // live, then the moment
+  if (!building(f)) return f < M.play2 ? MF.drawAt : played(f, 'play2')
+  if (f < M.seek2) return MF.receive
+  if (f < M.play3) return BUILD_FROM
+  return played(f, 'play3')
 }
 
 /** A panel opened by one click and closed by another. */
-const panelOpen = (f: number, open: number, close: number) => progress(f, open + 2, open + 18) * (1 - progress(f, close + 2, close + 18))
-const soft = (m: number, a: number, b: number) => clamp01(Math.min(m - a, b - m) / 0.08 + 1)
+const panelOpen = (f: number, open: number, close: number) => progress(f, open + 2, open + 14) * (1 - progress(f, close + 2, close + 14))
 
-/**
- * The app as it stands at frame f of Act 3, with the plot at move time m. `cursor` drives hover highlights. Act 4
- * reuses it with Act 3's last frame, replaying the finished clip inside the card. `toast` scales the save toast.
- */
-export const AppScreen = ({ f, m, cursor = null, toast = 1 }: { f: number; m: number; cursor?: XY | null; toast?: number }) => {
-  // The left column: the rail, or a panel in its place.
+const cursorAt = (f: number): XY => [track(f, CURSOR.map(([k, v]) => [k, v[0]] as Key)), track(f, CURSOR.map(([k, v]) => [k, v[1]] as Key))]
+
+const PLAYS = ['play2', 'play3']
+
+/** The drawings on the move as they stand at frame f. */
+function drawingsAt(f: number): { links: Link[]; arrows: Arrow[] } {
+  const [b0, b1, b2, b3] = MV.BACK_FOUR
+  const links: Link[] = [
+    { a: b0, b: b1, o: progress(f, M.l1b, M.l1b + 5) },
+    { a: b1, b: b2, o: progress(f, M.l2b, M.l2b + 5) },
+    { a: b2, b: b3, o: progress(f, M.l3b, M.l3b + 5) },
+  ]
+  const arrowT = progress(f, M.arrowDown + 3, M.arrowUp, linear)
+  const arrows: Arrow[] = [{ from: ARROW_FROM, to: ARROW_TO, o: f >= M.arrowDown ? 1 : 0, t: arrowT }]
+  return { links, arrows }
+}
+
+/** Pass Probability on 7's options as he carries to the byline, in Build the clip. */
+const crossOptions = (df: number) => progress(df, MF.crossOptions, MF.crossOptions + 2) * (1 - progress(df, MF.cross, MF.cross + 2))
+
+/** The app at frame f of Act 3. `cursor` drives hover highlights. The payoff draws it inside the laptop. */
+export const AppScreen = ({ f, cursor = null }: { f: number; cursor?: XY | null }) => {
+  const project = projectAt(f)
+  const wel = project === 'wel'
+  const m: MatchData = project === 'vic' ? VIC : wel ? WEL : MOVE
+  const df = dfAt(f)
   const moments = panelOpen(f, M.moments, M.back0)
-  const overlays = Math.max(panelOpen(f, M.overlays1, M.back1), panelOpen(f, M.overlays2, M.back2))
+  const overlays = panelOpen(f, M.overlays2, M.back2)
   const column = lerp(RAIL_W, PANEL_W, Math.max(moments, overlays))
 
-  // The timeline under the plot: hidden → Insights → Insights and the Clip rows.
-  const timelineTop = lerp(lerp(1080, T1, progress(f, ...TO_L1)), T2, progress(f, ...TO_L2))
-  const view = fitView(column, BAR_BOTTOM, 1920, timelineTop)
+  const showTimeline = project === 'vic' ? 0 : 1
+  const insights = wel ? progress(f, ...TO_INSIGHTS) : building(f) ? 1 : 0
+  const rows = wel ? WROWS : MROWS
+  const top = lerp(1080, timelineTop(insights, rows), showTimeline)
+  const view = fitView(column, BAR_BOTTOM, 1920, top)
 
-  // The clip, as it's built.
-  // Each overlay and mark runs from where it was switched on to the end of the clip.
-  const bar = (row: Bar['row'], at: number, from = 0, label?: string): Bar => ({ row, from, to: MOVE_END, show: progress(f, at, at + 7), label })
-  const bars: Bar[] = [
-    bar('Moments', M.pick + 4, 0, '67:05 · BLU build-up v RED mid block'),
-    bar('Pitch Control', M.pc),
-    bar('Pass Probability', M.passProb, PAUSE_AT),
-    bar('Player Focus', M.focus, FOCUS_AT),
-  ]
-  const shown = (row: Bar['row']) => bars.find((b) => b.row === row)!.show
-
-  // What's drawn on the main plot.
-  let layers: Layers = {}
-  if (f >= GRID.split[0] && f < M.c3Reveal) {
-    // 3.1's Pitch Control carries over, then 3.2 turns on Pass Probability at the pause.
-    layers = {
-      pitchControl: 1 - progress(f, M.c2Reveal + 4, M.c2Reveal + 18),
-      passProb: progress(f, M.passProb, M.passProb + 6),
-      passDraw: progress(f, M.passProb + 4, M.passProb + 28, linear),
-    }
-  } else if (f >= M.c3Reveal) {
-    layers = {
-      pitchControl: shown('Pitch Control') * soft(m, 0, MOVE_END),
-      passProb: shown('Pass Probability') * soft(m, PAUSE_AT, MOVE_END),
-      passDraw: 1,
-      // On as soon as the scorer is clicked (play is paused there), then wherever its bar is on.
-      playerFocus: shown('Player Focus') * (f < PLAY3 ? 1 : soft(m, FOCUS_AT, MOVE_END)),
-    }
+  let bars: Bar[] = []
+  let layers: HeroLayers = {}
+  let links: Link[] = []
+  let arrows: Arrow[] = []
+  if (wel) {
+    bars = [
+      { row: 'Moments', from: WSPAN.start, to: WSPAN.end, show: 1, label: `${WMOMENT.time} · ${WMOMENT.outcome} · ${WMOMENT.team} ${WMOMENT.attack}` },
+      { row: 'Pass Probability', from: WF.options, to: WSPAN.end, show: progress(f, M.passProb, M.passProb + 6) },
+    ]
+    layers = { passProb: progress(f, M.passProb, M.passProb + 6), passDraw: progress(f, M.passProb + 4, M.passProb + 26, linear) }
+  } else if (project === 'move') {
+    const clipEnd = building(f) ? lerp(MF.clipEnd, MF.clipExtended, progress(f, M.trimDown + 3, M.trimUp, linear)) : MF.clipEnd
+    const bar = (row: string, at: number, from: number, to = clipEnd, label?: string): Bar => ({ row, from, to, show: progress(f, at, at + 6), label })
+    bars = [
+      bar('Moments', 0, MF.start, clipEnd, '61:12 · Goal · HAR Finish v Low Block'),
+      bar('Link Players', M.l1b, MF.drawAt),
+      bar('Draw Arrow', M.arrowUp, MF.drawAt),
+      ...(building(f) ? [bar('Pass Probability', 0, MF.crossOptions, MF.cross + 2)] : []),
+    ]
+    const cross = building(f) ? crossOptions(df) : 0
+    layers = { passProb: cross, passDraw: progress(df, MF.crossOptions, MF.crossOptions + 4, linear) }
+    ;({ links, arrows } = drawingsAt(f))
   }
 
-  const grid = progress(f, ...GRID.split) * (1 - progress(f, ...GRID.close))
-  const inGrid = f >= GRID.split[0] && f < GRID.close[1]
-
-  // 3.2's numbers.
-  const graphTo = f < JUMP_TO_START ? m : Math.max(4.9, m)
-  const goal = f < JUMP_TO_START ? clamp01((m - SHOT.to) / 0.15) : 1
-  const xtCard = hump(f, M.back1 + 10, M.back1 + 20, M.c3, M.c3 + 10)
-  const pulse = 1 - clamp01((m - xThreatStep(m)) / 0.3)
-  const playing = (f >= PLAY1 && f < PLAY1 + PLAY_ON_LEN) || (f >= PLAY2 && f < M.pause2) || (f >= PLAY3 && f < PLAY3 + PLAY_ON_TO_END)
-
-  // The tools on the rail stay lit while they're switched on.
-  const tool = (on: number, off = Infinity) => progress(f, on, on + 4) * (1 - progress(f, off, off + 4))
-
-  const live = f < SWITCH[1]
+  const playing = PLAYS.some((p) => f >= M[p] + 2 && f < M[`${p}End`])
+  const lit = (on: number, off: number) => progress(f, on, on + 3) * (1 - progress(f, off, off + 3))
 
   return (
     <g>
       <rect width={1920} height={1080} fill={C.frame} />
-      {live && (
-        <g transform={`translate(${view.cx} ${view.cy}) scale(${view.k / LIVE.k}) translate(${-LIVE.cx} ${-LIVE.cy})`}>
-          <Broadcast gt={liveTime(f)} tilt={1} />
-        </g>
-      )}
-      <g opacity={progress(f, ...SWITCH)}>
-        {inGrid ? (
-          CELLS.map((c) => {
-            const draw = progress(f, G + 22 + c.order * 10, G + 36 + c.order * 10)
-            const keep = c.layer === 'pitchControl' ? 1 : 1 - progress(f, ...GRID.close)
-            return <PitchView key={c.label} id={`cell-${c.layer}`} view={lerpView(view, c.view, grid)} clip={lerpRect(SCREEN_RECT, c.rect, grid)} m={m} layers={{ [c.layer]: draw * keep }} />
-          })
-        ) : (
-          <PitchView id="main" view={view} clip={SCREEN_RECT} m={m} layers={layers} />
-        )}
+      <g opacity={f < SWITCH[0] || f >= SWITCH[1] ? 1 : progress(f, ...SWITCH)}>
+        <HeroPitch id="main" m={m} view={view} clip={SCREEN_RECT} df={df} layers={layers} links={links} arrows={arrows} />
       </g>
-      {inGrid &&
-        CELLS.map((c) => <CellLabel key={c.label} x={c.rect.x + 18} y={c.rect.y + 18} text={c.label} color={c.color} opacity={hump(f, ...GRID.labels)} />)}
 
-      <XThreatCard x={1920 - 250 - 36} y={BAR_BOTTOM + 28} value={xThreat(m)} pulse={pulse} opacity={xtCard} />
-      <Timeline top={timelineTop} m={m} graphTo={graphTo} goal={goal} bars={bars} playing={playing} />
+      {showTimeline > 0 && (
+        <HeroTimeline m={m} span={wel ? WSPAN : MSPAN} rows={rows} runsTeam={wel ? 'a' : 'h'} show={showTimeline} df={df} bars={bars} playing={playing} insights={insights} />
+      )}
 
       <Rail
-        bottom={timelineTop}
+        bottom={top}
         cursor={cursor}
-        active={{ 'Player Focus': tool(M.focusTool) }}
+        active={{ 'Link Players': lit(M.linkTool, M.arrowTool), 'Draw Arrow': lit(M.arrowTool, M.play2), Insights: lit(M.insights, M.c4) }}
       />
-      <MomentsPanel
-        x={lerp(-PANEL_W, 0, moments)}
-        bottom={timelineTop}
-        cursor={cursor}
-        picked={progress(f, M.pick, M.pick + 6)}
-      />
-      <OverlaysPanel
-        x={lerp(-PANEL_W, 0, overlays)}
-        bottom={timelineTop}
-        cursor={cursor}
-        on={{ 'Pass Probability': progress(f, M.passProb, M.passProb + 5), 'Pitch Control': progress(f, M.pc, M.pc + 5) }}
-      />
+      <MomentsPanel m={VIC} pick={PICK} x={lerp(-PANEL_W, 0, moments)} bottom={top} cursor={cursor} picked={progress(f, M.pick, M.pick + 5)} />
+      <OverlaysPanel x={lerp(-PANEL_W, 0, overlays)} bottom={top} cursor={cursor} on={{ 'Pass Probability': progress(f, M.passProb, M.passProb + 5) }} />
 
       <g transform={`translate(${A.x} ${A.y}) scale(${A.s})`}>
-        <AppBar show={1} saved={progress(f, M.save, M.save + 6)} />
-      </g>
-      <Toast x={SAVE_BUTTON.x + 110} y={BAR_BOTTOM + 16} show={toast * progress(f, M.save + 2, M.save + 10)} />
-    </g>
-  )
-}
-
-/** The app shrunk into a card on the navy backdrop: Act 3's last frame, and Act 4's starting point. */
-export const CARD_END = { cx: 960, cy: 520, scale: 0.64 }
-
-/** The app as a card: scale 1 fills the screen; below 1 it gets rounded corners and a shadow. */
-export const AppCard = ({ scale, cx = CARD_END.cx, cy = CARD_END.cy, children }: { scale: number; cx?: number; cy?: number; children: React.ReactNode }) => {
-  const k = clamp01((1 - scale) / (1 - CARD_END.scale))
-  return (
-    <g>
-      <defs>
-        <clipPath id="appCard">
-          <rect width={1920} height={1080} rx={k > 0 ? 28 / scale : 0} />
-        </clipPath>
-        <filter id="cardShadow" x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation={30} />
-        </filter>
-      </defs>
-      <g transform={`translate(${cx} ${cy}) scale(${scale}) translate(-960 -540)`}>
-        {k > 0 && <rect x={40} y={60} width={1840} height={1040} rx={40} fill="#000" opacity={0.55 * k} filter="url(#cardShadow)" />}
-        <g clipPath="url(#appCard)">{children}</g>
+        <AppBar show={1} match={matchName(m)} />
       </g>
     </g>
   )
 }
-
-export const Backdrop = () => (
-  <g>
-    <defs>
-      <radialGradient id="backdrop" cx="0.5" cy="0.45" r="0.7">
-        <stop offset="0" stopColor={C.navy} />
-        <stop offset="1" stopColor="#0e171e" />
-      </radialGradient>
-    </defs>
-    <rect width={1920} height={1080} fill="url(#backdrop)" />
-  </g>
-)
-
-const cursorAt = (f: number): XY => [track(f, CURSOR.map(([k, v]) => [k, v[0]] as Key)), track(f, CURSOR.map(([k, v]) => [k, v[1]] as Key))]
-// Hidden through 3.1 (under its cards), and as the app shrinks away.
-const cursorOpacity = (f: number) => (f >= M.c1 + 20 && f < M.c2 + 30 ? 0 : 1 - progress(f, SHRINK[0] + 6, SHRINK[0] + 12))
 
 export const Act3 = () => {
   const f = useCurrentFrame()
-  const m = moveTime(f)
   const cursor = cursorAt(f)
-  const down = CLICKS.some((c) => f >= c && f < c + 4)
+  const down = CLICKS.some((c) => f >= c && f < c + 4) || HELD.some(([a, b]) => f >= a && f < b)
 
-  // 3.4: after the save, the app shrinks into a card.
-  const sc = lerp(1, CARD_END.scale, progress(f, ...SHRINK))
-  const cy = lerp(540, CARD_END.cy, progress(f, ...SHRINK))
-
+  if (f >= M.payoff) {
+    // In its own Sequence, so the payoff counts frames from its own start.
+    return (
+      <Sequence from={M.payoff}>
+        <Payoff k={f - M.payoff} app={<AppScreen f={M.payoff - 1} />} />
+      </Sequence>
+    )
+  }
+  const grid = projectAt(f) === 'grid'
   return (
-    <AbsoluteFill style={{ backgroundColor: '#0e171e' }}>
+    <AbsoluteFill style={{ backgroundColor: C.frame }}>
       <svg width={1920} height={1080} viewBox="0 0 1920 1080">
-        <Backdrop />
-        <AppCard scale={sc} cy={cy}>
-          <AppScreen f={f} m={m} cursor={cursor} />
-        </AppCard>
-        <g transform={`translate(960 ${cy}) scale(${sc}) translate(-960 -540)`}>
-          <Cursor x={cursor[0]} y={cursor[1]} opacity={cursorOpacity(f)} down={down} clicks={CLICKS.map((c) => (f - c) / 10)} />
-        </g>
+        {grid ? (
+          <OverlayGrid k={f - M.c1Reveal + 8} />
+        ) : (
+          <>
+            <AppScreen f={f} cursor={cursor} />
+            <Cursor x={cursor[0]} y={cursor[1]} opacity={1} down={down} clicks={CLICKS.map((c) => (f - c) / 10)} />
+          </>
+        )}
       </svg>
       {CARDS.map((c) => (
         <TitleCard key={c.at} f={f} card={c} />
@@ -398,3 +375,4 @@ export const Act3 = () => {
     </AbsoluteFill>
   )
 }
+

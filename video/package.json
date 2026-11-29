@@ -13,7 +13,9 @@
     "render:docs-draw": "remotion render src/index.ts DrawOnThePlay out/workspace-draw.mp4 --scale=0.6666666666666666",
     "render:docs-timeline": "remotion render src/index.ts SetTheTiming out/workspace-timeline.mp4 --scale=0.6666666666666666",
     "render:docs-overlays": "remotion render src/index.ts Overlays out/overlays.mp4 --scale=0.6666666666666666",
+    "render:docs-story": "remotion render src/index.ts TellTheStory out/workspace-story.mp4 --scale=0.6666666666666666",
     "render:overlap-coach": "remotion render src/index.ts OverlapCoachCut out/overlap-coach-cut.mp4",
+    "render:overlap-still": "remotion still src/index.ts OverlapCoachCut out/breakdown-overlap.jpg --frame=1515 --image-format=jpeg --jpeg-quality=82 --scale=0.6666666666666666",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

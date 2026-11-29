@@ -1,6 +1,7 @@
 // The app's left column, as in the real Tapp'd: a rail of tools (Build: Moments, Insights, Overlays, Settings;
 // Draw: the annotation tools), or an open panel in its place with a Back button. All in screen space.
 import { BAR_BOTTOM, PANEL_W, RAIL_W } from './layout'
+import type { MatchData } from '../match/match'
 import { C, SANS } from './Pitch'
 
 const MUTED = '#7f97a6'
@@ -175,29 +176,19 @@ const PanelFrame = ({ id, x, bottom, title, cursor, children }: { id: string; x:
 
 // ---------------- Moments ----------------
 
-type Moment = { time: string; len: string; tag?: string; desc: string; players: string }
-const MOMENTS: Moment[] = [
-  { time: '12:40', len: '0:09', tag: 'Shot', desc: 'BLU counter v RED high block', players: '6 → 10 → 9' },
-  { time: '31:05', len: '0:14', desc: 'RED build-up v BLU mid block', players: '4 → 8 → 7' },
-  { time: '44:52', len: '0:11', desc: 'BLU build-up v RED low block', players: '5 → 6 → 3' },
-  { time: '67:05', len: '0:06', tag: 'Goal', desc: 'BLU build-up v RED mid block', players: '10 → 8 → 11' },
-  { time: '82:11', len: '0:08', tag: 'Goal', desc: 'BLU counter v RED high block', players: '2 → 9' },
-  { time: '88:40', len: '0:12', tag: 'Led to goal', desc: 'RED build-up v BLU low block', players: '3 → 7 → 10' },
-]
-const CARD = { x: 20, y0: BAR_BOTTOM + 168, w: PANEL_W - 40, h: 80, gap: 10 }
+// The real Moments cards around the move, as the app lists them (time, length, outcome; who attacked in which
+// phase against which block; who had the ball).
+const CARD = { x: 20, y0: BAR_BOTTOM + 140, w: PANEL_W - 40, h: 96, gap: 10 }
 /** The centre of the i-th card in the list. */
 export const momentCard = (i: number): [number, number] => [CARD.x + CARD.w / 2, CARD.y0 + i * (CARD.h + CARD.gap) + CARD.h / 2]
 const FILTER_ICON: [number, number] = [PANEL_W - 46, HEADING_Y - 9]
-
-/** The Moments list. `picked` tags the clicked moment In clip. */
-export const MomentsPanel = ({ x, bottom, cursor, picked }: { x: number; bottom: number; cursor: [number, number] | null; picked: number }) => {
+/** The Moments list for match `m`. `picked` tags card `pick` In clip. */
+export const MomentsPanel = ({ m, pick, x, bottom, cursor, picked }: { m: MatchData; pick: number; x: number; bottom: number; cursor: [number, number] | null; picked: number }) => {
   if (x <= -PANEL_W) return null
+  const TEAM_COLOR: Record<string, string> = { [m.teams.h.acronym]: m.teams.h.shirt, [m.teams.a.acronym]: m.teams.a.shirt }
   const local: [number, number] | null = cursor && [cursor[0] - x, cursor[1]]
   return (
     <PanelFrame id="momentsClip" x={x} bottom={bottom} title="Moments" cursor={cursor}>
-      <text x={160} y={HEADING_Y} fontFamily={SANS} fontSize={17} fill={MUTED}>
-        12 moments
-      </text>
       <path
         d={`M${FILTER_ICON[0] - 14} ${FILTER_ICON[1] - 10} h28 l-11 13 v10 l-6 3 v-13 Z`}
         fill="none"
@@ -205,37 +196,54 @@ export const MomentsPanel = ({ x, bottom, cursor, picked }: { x: number; bottom:
         strokeWidth={2.5}
         strokeLinejoin="round"
       />
-      {MOMENTS.map((c, i) => {
+      {m.moments.map((c, i) => {
         const y = CARD.y0 + i * (CARD.h + CARD.gap)
-        const isPicked = c.time === '67:05' && picked > 0
+        const isPicked = i === pick && picked > 0
         const hover = inside(local, CARD.x, y, CARD.w, CARD.h)
+        const other = c.other
+        const chain = c.chain.join('  →  ') + (c.end ? `  ${c.end}` : '')
         return (
-          <g key={c.time} transform={`translate(${CARD.x} ${y})`}>
+          <g key={c.time + i} transform={`translate(${CARD.x} ${y})`}>
             <rect width={CARD.w} height={CARD.h} rx={10} fill={isPicked ? '#294356' : hover ? '#2d4658' : '#253a4a'} stroke={isPicked ? C.accent : hover ? '#4d6b7d' : '#33505f'} strokeWidth={isPicked ? 3 : 1.5} />
-            <text x={18} y={30} fontFamily={SANS} fontSize={19} fontWeight={800} fill="#fff">
-              {`${c.time}  ·  ${c.len}`}
+            <text x={18} y={28} fontFamily={SANS} fontSize={19} fontWeight={800} fill="#fff">
+              {c.time}
+              <tspan fontSize={15} fontWeight={500} fill={MUTED} dx={10}>
+                {c.len}
+              </tspan>
             </text>
-            {c.tag && (
-              <g transform={`translate(${CARD.w - 20} 12)`}>
-                <rect x={-c.tag.length * 8.6 - 18} width={c.tag.length * 8.6 + 18} height={26} rx={13} fill={c.tag === 'Shot' ? '#4d6b7d' : '#5fd68f'} />
-                <text x={-(c.tag.length * 8.6 + 18) / 2} y={18} fontFamily={SANS} fontSize={14} fontWeight={800} fill="#0d1a22" textAnchor="middle">
-                  {c.tag}
+            {c.outcome && (
+              <g transform={`translate(${CARD.w - (isPicked ? 104 : 20)} 10)`}>
+                <rect x={-c.outcome.length * 8 - 18} width={c.outcome.length * 8 + 18} height={24} rx={12} fill="#5fd68f" />
+                <text x={-(c.outcome.length * 8 + 18) / 2} y={17} fontFamily={SANS} fontSize={13} fontWeight={800} fill="#0d1a22" textAnchor="middle">
+                  {c.outcome}
                 </text>
               </g>
             )}
             {isPicked && (
-              <g opacity={picked} transform={`translate(${CARD.w - 20} 46)`}>
+              <g opacity={picked} transform={`translate(${CARD.w - 20} 10)`}>
                 <rect x={-74} width={74} height={24} rx={12} fill={C.accent} />
                 <text x={-37} y={17} fontFamily={SANS} fontSize={13} fontWeight={800} fill="#fff" textAnchor="middle">
                   In clip
                 </text>
               </g>
             )}
-            <text x={18} y={54} fontFamily={SANS} fontSize={15} fill={TEXT}>
-              {c.desc}
+            {/* attacking team and phase, against the defending phase and team */}
+            <rect x={18} y={40} width={4} height={18} fill={TEAM_COLOR[c.team]} />
+            <text x={28} y={55} fontFamily={SANS} fontSize={14} fontWeight={700} fill="#fff">
+              {c.team}
+              <tspan fontWeight={500} fill={TEXT} dx={8}>
+                {c.attack}
+              </tspan>
             </text>
-            <text x={18} y={72} fontFamily={SANS} fontSize={14} fill={MUTED}>
-              {c.players}
+            <text x={CARD.w - 28} y={55} fontFamily={SANS} fontSize={14} fontWeight={500} fill={TEXT} textAnchor="end">
+              {c.defend}
+              <tspan fontWeight={700} fill="#fff" dx={8}>
+                {other}
+              </tspan>
+            </text>
+            <rect x={CARD.w - 22} y={40} width={4} height={18} fill={TEAM_COLOR[other]} />
+            <text x={18} y={82} fontFamily={SANS} fontSize={13} fill={MUTED}>
+              {chain}
             </text>
           </g>
         )

@@ -308,7 +308,7 @@ const TitleCard = () => {
           transform: `translateY(${(1 - line) * 20}px)`,
         }}
       >
-        Turn a match into a <span style={{ color: '#fe7f2d' }}>tactical story.</span>
+        Turn Match Data Into <span style={{ color: '#fe7f2d' }}>Tactical Stories.</span>
       </div>
     </AbsoluteFill>
   )

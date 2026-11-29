@@ -1,7 +1,13 @@
-// Act 2's set: the same viewer, now seen over their right shoulder with a laptop on their lap. The TV from Act 0
-// sits switched off in the background, so the laptop's screen is the only light.
+// Act 2's set: the locker room after the session. The coach sits alone on the bench, seen over his right shoulder
+// with the laptop on his knees. The whiteboard behind him still has the smear of the rubbed-out arrow; the lights are
+// half off, so the laptop's screen is the main light.
 import type { ReactNode } from 'react'
-import { HAIR, HOODIE, HOODIE_DARK, INK, SKIN, TV_H, TV_W } from '../act0/LivingRoom'
+import { INK, TV_H, TV_W } from '../act0/LivingRoom'
+import { COACH } from '../coachLook'
+
+const SKIN = COACH.skin
+const HOODIE = COACH.top
+const HOODIE_DARK = COACH.topDark
 
 /** The laptop's screen in room space (16:9, like the TV). Screen content draws in TV space (TV_W x TV_H). */
 export const LAPTOP_SCREEN = { x: 760, y: 200, w: 720, h: 405 }
@@ -43,24 +49,42 @@ export const LaptopDefs = ({ glowColor }: { glowColor: string }) => (
   </defs>
 )
 
-/** The room behind the laptop, softly out of focus: wall, window, and the TV, switched off. */
+/** The locker room behind the laptop, softly out of focus: tiled wall, kit pegs, the whiteboard with its smear. */
 const Background = () => (
   <g filter="url(#lpSoft)">
-    <rect x={-400} y={-300} width={2720} height={1680} fill="url(#lpWall)" />
-    <rect x={-400} y={560} width={2720} height={820} fill="#1c2028" />
-    <rect x={-400} y={554} width={2720} height={8} fill="#171a20" />
-    {/* window with the blinds half down */}
-    <rect x={150} y={70} width={170} height={250} rx={6} fill="#18202e" stroke="#1a1d23" strokeWidth={10} />
-    <circle cx={270} cy={240} r={17} fill="#cfcab2" opacity={0.8} />
-    <circle cx={279} cy={233} r={15} fill="#18202e" />
-    {Array.from({ length: 8 }, (_, i) => (
-      <rect key={i} x={155} y={75 + i * 14} width={160} height={9} fill="#2c3240" />
+    <rect x={-400} y={-300} width={2720} height={1680} fill="#2e3a36" />
+    {/* tiles on the lower wall */}
+    <rect x={-400} y={300} width={2720} height={300} fill="#39463f" />
+    {Array.from({ length: 30 }, (_, i) => (
+      <rect key={`v${i}`} x={-400 + i * 92} y={300} width={2} height={300} fill="#2a352f" />
     ))}
-    {/* the TV, off, on its console */}
-    <rect x={1000} y={20} width={660} height={372} rx={8} fill={INK} />
-    <rect x={1012} y={32} width={636} height={348} fill="#06070a" />
-    <path d="M1030 32 L1150 32 L1060 380 L1012 380 L1012 120 Z" fill="#fff" opacity={0.035} />
-    <rect x={960} y={420} width={740} height={50} rx={5} fill="#2a2622" />
+    {Array.from({ length: 6 }, (_, i) => (
+      <rect key={`h${i}`} x={-400} y={300 + i * 50} width={2720} height={2} fill="#2a352f" />
+    ))}
+    <rect x={-400} y={600} width={2720} height={780} fill="#1e2522" />
+    {/* the fluorescent strip, half off */}
+    <rect x={300} y={-60} width={700} height={22} rx={6} fill="#b9c7bd" opacity={0.5} />
+    {/* kit pegs with bibs */}
+    {Array.from({ length: 7 }, (_, i) => (
+      <g key={i} transform={`translate(${-250 + i * 170} 150)`}>
+        <circle r={7} fill="#9aa39d" />
+        <path d="M-34 10 L-16 0 L16 0 L34 10 L26 40 L18 34 L18 110 L-18 110 L-18 34 L-26 40 Z" fill={i % 3 === 1 ? '#3b6f68' : '#2f5b55'} />
+      </g>
+    ))}
+    {/* the whiteboard on its stand, with the grey smear of the rubbed-out arrow */}
+    <rect x={1060} y={40} width={620} height={380} rx={8} fill="#c9ccc6" />
+    <rect x={1072} y={52} width={596} height={356} fill="#e4e6e0" />
+    <rect x={1110} y={90} width={520} height={280} fill="none" stroke="#7e9a86" strokeWidth={4} />
+    <path d="M1370 90 V370" stroke="#7e9a86" strokeWidth={4} />
+    <circle cx={1370} cy={230} r={40} fill="none" stroke="#7e9a86" strokeWidth={4} />
+    <path d="M1180 300 Q1300 200 1480 170" stroke="#8d918c" strokeWidth={26} strokeLinecap="round" fill="none" opacity={0.45} />
+    {[[1200, 160, '#c84a3a'], [1260, 260, '#2f6fdb'], [1450, 210, '#c84a3a'], [1520, 300, '#2f6fdb']].map(([x, y, c]) => (
+      <circle key={`${x}`} cx={x as number} cy={y as number} r={14} fill={c as string} />
+    ))}
+    <path d="M1120 420 L1080 600 M1620 420 L1660 600" stroke="#59605c" strokeWidth={10} />
+    {/* the bench running along the wall */}
+    <rect x={-400} y={560} width={1500} height={30} fill="#5c4632" />
+    <rect x={-400} y={590} width={1500} height={14} fill="#4a3828" />
   </g>
 )
 
@@ -176,8 +200,15 @@ export const LaptopScene = ({
       <ellipse cx={622} cy={652} rx={15} ry={27} fill={SKIN} />
       {/* screen light catching the side of the head */}
       <ellipse cx={536} cy={616} rx={124} ry={145} fill="url(#lpRim)" opacity={glow} />
-      <ellipse cx={528} cy={620} rx={120} ry={142} fill={HAIR} />
-      <ellipse cx={634} cy={630} rx={22} ry={70} fill={HAIR} />
+      <ellipse cx={528} cy={640} rx={118} ry={126} fill={COACH.hair} />
+      <ellipse cx={634} cy={650} rx={20} ry={48} fill={COACH.hair} />
+      {/* the cap, from behind: crown, orange band, the strap gap */}
+      <path d="M408 640 Q404 500 528 488 Q652 500 648 640 Z" fill={COACH.cap} />
+      <path d="M408 636 L648 636" stroke={COACH.trim} strokeWidth={10} />
+      <rect x={510} y={600} width={36} height={26} rx={10} fill={COACH.hair} />
+      <path d="M640 600 Q700 610 716 640 Q690 646 640 636 Z" fill={COACH.cap} />
+      {/* the trim on the training top's shoulder */}
+      <path d="M300 900 Q420 812 620 806" stroke={COACH.trim} strokeWidth={9} fill="none" strokeLinecap="round" />
     </g>
 
     {/* right arm, nearest the camera, to the right hand on the keys */}

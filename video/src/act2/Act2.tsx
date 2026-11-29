@@ -1,10 +1,9 @@
-// Act 2: Enter Tapp'd. Answers Act 0's "Ever wanted to do it yourself?" straight away: Tapp'd, full screen, "Now it's
-// your turn." Then the same viewer, the TV now off, opens a laptop. The screen wakes on a match, which tilts up into
-// Tapp'd's top-down plot. The viewer leans in and the camera pushes into the screen until the app fills the frame.
-// Ends on black.
+// Act 2: Enter Tapp'd: full screen, "Turn Match Data Into Tactical Stories." Then the locker room after the session:
+// the coach has the laptop open on his knees, on the match he was scrubbing (Victory's counter, from the tracking
+// data), which tilts up into Tapp'd's top-down plot. One still shot; it goes to black once Tapp'd has taken over.
 import { AbsoluteFill, useCurrentFrame } from 'remotion'
-import { FPS, type Key, clamp01, progress, track } from '../anim'
-import { BH, BW, Broadcast, PASS_AT, mix } from '../match/Broadcast'
+import { FPS, clamp01, progress } from '../anim'
+import { BH, BW, Broadcast, mix } from '../match/Broadcast'
 import { TV_H, TV_W } from '../act0/LivingRoom'
 import { LAPTOP_SCREEN as SCREEN, LaptopDefs, LaptopScene } from './Laptop'
 import { LogoLockup } from '../Logo'
@@ -13,36 +12,30 @@ import { DISPLAY } from '../fonts'
 // The full-screen introduction, straight out of Act 0's black, then back to black.
 const INTRO = { in: [0, 10] as const, logo: [6, 22] as const, line: [20, 34] as const, out: [76, 90] as const }
 
-// The laptop scene, in frames from L0: the room fades up dimly with the laptop closed.
+// The laptop scene. Its beats are in scene frames f; the act picks it up at f = START, with the laptop already open
+// and the match on (the lid lifting and the screen waking, before START, are cut), and fades up from black.
 const L0 = 90
-const FADE_UP = [2, 18] as const
-const LID = [22, 48] as const
-const WAKE = [52, 64] as const // the screen comes on
-const PASS_FRAME = 80 // the pass is played shortly after
+const START = 75
+const FADE_UP = [START, START + 12] as const
+const WAKE = [52, 64] as const // when the screen came on: the match's clock and the glow are keyed on it
 
 const TILT = [104, 170] as const
 const MARKERS = [168, 180] as const
 const APP_BAR = [174, 186] as const
-const LEAN = [180, 198] as const
-const PUSH = [222, 256] as const // into the screen
-const TO_BLACK = [270, 284] as const // after a moment on the app, black for Act 3's first title card
+const TO_BLACK = [198, 212] as const // after a moment on the app, black for Act 3's first title card
 
-export const ACT2_DURATION = L0 + 286 // 12.5s
+export const ACT2_DURATION = L0 + 214 - START // 7.6s
 
-/** The match clock on the laptop at frame f. */
-const gameTime = (f: number) => PASS_AT - (PASS_FRAME - f) / FPS
+/** The tracking frame on the laptop at frame f: Valadon wins it at 36:44.2 (frame 22042) just as the scene fades up,
+ * and Fornaroli is carrying it, Arzani running in behind and Vickery chasing, as the plot takes over. */
+const dataFrame = (f: number) => 22030 + ((f - WAKE[0]) * 10) / FPS
 
-// Camera: a wide over-the-shoulder shot, a slow push while the match turns into the plot, then into the screen
-// until it fills the frame.
+// Camera: one still shot over the coach's shoulder.
+const CAM = { cx: 1050, cy: 470, z: 1.18 }
+// Act 3's app is laid out as if the camera had pushed in until the laptop's screen filled the frame.
 const SCREEN_CX = SCREEN.x + SCREEN.w / 2
 const SCREEN_CY = SCREEN.y + SCREEN.h / 2
 const FILL_Z = 1920 / SCREEN.w
-const CAM: Key<[number, number, number]>[] = [
-  [0, [960, 540, 1]],
-  [WAKE[0], [960, 540, 1]],
-  [PUSH[0], [1050, 470, 1.18]],
-  [PUSH[1], [SCREEN_CX, SCREEN_CY, FILL_Z]],
-]
 
 const BROADCAST_GLOW = '#8fbf8a'
 const APP_GLOW = '#5fd68f'
@@ -79,7 +72,7 @@ const Screen = ({ f, tilt }: { f: number; tilt: number }) => {
       </defs>
       <g transform={`translate(${PIC_X} ${PIC_Y}) scale(${PIC_SCALE})`}>
         <Broadcast
-          gt={gameTime(f)}
+          df={dataFrame(f)}
           tilt={tilt}
           markers={progress(f, ...MARKERS)}
           appBar={progress(f, ...APP_BAR)}
@@ -92,9 +85,8 @@ const Screen = ({ f, tilt }: { f: number; tilt: number }) => {
 
 export const Act2 = () => {
   const frame = useCurrentFrame()
-  const f = frame - L0
-  const pick = (i: number) => CAM.map(([k, v]) => [k, v[i]] as const)
-  const cam = { cx: track(f, pick(0)), cy: track(f, pick(1)), z: track(f, pick(2)) }
+  const f = frame - L0 + START
+  const cam = CAM
 
   const tilt = progress(f, ...TILT)
   const glowColor = mix(BROADCAST_GLOW, APP_GLOW, progress(f, 120, 186))
@@ -108,7 +100,7 @@ export const Act2 = () => {
       <svg width={1920} height={1080} viewBox="0 0 1920 1080">
         <LaptopDefs glowColor={glowColor} />
         <g transform={`translate(960 540) scale(${cam.z}) translate(${-cam.cx} ${-cam.cy})`}>
-          <LaptopScene open={progress(f, ...LID)} glow={glow} lean={progress(f, ...LEAN)} dim={dim}>
+          <LaptopScene open={1} glow={glow} lean={0} dim={dim}>
             <Screen f={f} tilt={tilt} />
           </LaptopScene>
         </g>
@@ -120,7 +112,7 @@ export const Act2 = () => {
   )
 }
 
-/** Tapp'd, full screen: the logo, then the answer to Act 0's "Ever wanted to do it yourself?" */
+/** Tapp'd, full screen: the logo, then the headline, answering Act 0's "What if you didn't need the team?" */
 const Intro = ({ f }: { f: number }) => {
   const card = progress(f, ...INTRO.in) * (1 - progress(f, ...INTRO.out))
   if (card <= 0) return null
@@ -141,13 +133,13 @@ const Intro = ({ f }: { f: number }) => {
           textAlign: 'center',
           fontFamily: DISPLAY,
           fontWeight: 800,
-          fontSize: 104,
+          fontSize: 92,
           color: '#fff',
           opacity: line,
           transform: `translateY(${(1 - line) * 20}px)`,
         }}
       >
-        Now it's <span style={{ color: '#fe7f2d' }}>your turn.</span>
+        Turn Match Data Into <span style={{ color: '#fe7f2d' }}>Tactical Stories.</span>
       </div>
     </AbsoluteFill>
   )

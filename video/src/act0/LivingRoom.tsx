@@ -7,6 +7,7 @@ export const TV_W = 1600
 export const TV_H = 900
 
 export const INK = '#15181e'
+// The viewer is a fan, in a hoodie.
 export const SKIN = '#b88a6c'
 export const HAIR = '#2b2420'
 export const HOODIE = '#55485f'
@@ -72,7 +73,7 @@ export const Tv = ({ children }: { children: ReactNode }) => (
   </g>
 )
 
-/** The viewer from behind, slouched on the couch, with the remote in their right hand. */
+/** The fan from behind, slouched on the couch, with the remote in his right hand. */
 export const Viewer = ({ rim, press, led }: { rim: string; press: number; led: number }) => {
   // The remote points from the hand towards the TV.
   const hand = { x: 1520, y: 905 }
@@ -96,7 +97,6 @@ export const Viewer = ({ rim, press, led }: { rim: string; press: number; led: n
       {/* the couch back, in front of the body */}
       <path d="M-40 1080 L-40 990 Q-40 965 0 965 L1920 965 Q1960 965 1960 990 L1960 1080 Z" fill="url(#lrCouch)" />
       <path d="M0 972 L1920 972" stroke="#4a5262" strokeWidth={4} opacity={0.6} />
-
       {/* right arm along the couch back, hand up with the remote */}
       <path d="M790 960 Q960 1005 1260 985" stroke={HOODIE} strokeWidth={74} strokeLinecap="round" fill="none" />
       <path d="M1260 985 L1470 925" stroke={HOODIE} strokeWidth={66} strokeLinecap="round" fill="none" />
@@ -125,3 +125,20 @@ export const Viewer = ({ rim, press, led }: { rim: string; press: number; led: n
     </g>
   )
 }
+
+/** A head and shoulders from behind, above a couch back: the fan and his friend in the split-screen payoff. */
+export const Watcher = ({ x, rim, hair = HAIR, top = HOODIE, topDark = HOODIE_DARK, turn = 0 }: { x: number; rim: string; hair?: string; top?: string; topDark?: string; turn?: number }) => (
+  <g transform={`translate(${x - 626} 0)`}>
+    <path d="M400 1080 Q405 900 560 875 L690 875 Q840 895 850 1080 Z" fill={top} />
+    <path d="M520 890 Q625 940 735 890 L720 870 Q625 905 535 870 Z" fill={topDark} />
+    <rect x={598} y={820} width={56} height={70} rx={14} fill={SKIN} />
+    <g transform={`rotate(${turn * 14} 626 860)`}>
+      <ellipse cx={545} cy={790} rx={13} ry={24} fill={SKIN} />
+      <ellipse cx={707} cy={790} rx={13} ry={24} fill={SKIN} />
+      {turn !== 0 && <path d={turn > 0 ? 'M690 770 Q730 800 700 850 L680 840 Z' : 'M562 770 Q522 800 552 850 L572 840 Z'} fill={SKIN} />}
+      <ellipse cx={626} cy={754} rx={82} ry={98} fill={rim} opacity={0.4} />
+      <ellipse cx={626} cy={760} rx={84} ry={98} fill={hair} />
+      <path d="M548 800 Q626 870 704 800 L700 830 Q626 880 552 830 Z" fill={hair} />
+    </g>
+  </g>
+)

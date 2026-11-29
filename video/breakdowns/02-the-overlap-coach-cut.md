@@ -41,7 +41,7 @@ The recording's two markings:
 
 ## Beat 0: Title card (3.5s, before the recording)
 
-**On screen:** The dark navy background from the intro video's Tapp'd card. The Tapp'd logo (mark and wordmark) fades and scales in at the centre. Under it, the tagline rises in: *"Turn a match into a tactical story."* **Tactical story** is in orange.
+**On screen:** The dark navy background from the intro video's Tapp'd card. The Tapp'd logo (mark and wordmark) fades and scales in at the centre. Under it, the landing headline rises in: *"Turn Match Data Into Tactical Stories."* **Tactical Stories.** is in orange, as in the hero video.
 
 | Time | What happens |
 |---|---|

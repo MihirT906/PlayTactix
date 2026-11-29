@@ -1,100 +1,25 @@
 // The match picture on the laptop in Act 2, and under Act 3's app until a moment is picked.
 // A real 3D camera over a 105x68m pitch: tilt 0 is a broadcast angle, tilt 1 is Tapp'd's top-down plot.
-// Player positions are pure functions of game time, so scrubbing and stepping look right.
-import type { Pt } from '../anim'
+// Player positions come from the tracking data and are pure functions of the frame, so scrubbing looks right.
 import { clamp01, lerp } from '../anim'
+import { VIC } from './games'
+import type { MatchData, Side } from './match'
 
 export const BW = 640
 export const BH = 356
 
-// ---------------- Players (metres; x along the pitch, y across, attack goes +x) ----------------
+// ---------------- Players ----------------
+// A real move from the tracking data (./games.ts), drawn as the broadcast would show it.
 
-type Team = 'b' | 'r'
-const PLAYERS: { x: number; y: number; team: Team; num: number }[] = [
-  { x: 12, y: -4, team: 'b', num: 8 }, // 0 passer
-  { x: 24, y: -20, team: 'b', num: 11 }, // 1 runner
-  { x: 30, y: 4, team: 'b', num: 9 },
-  { x: 26, y: 18, team: 'b', num: 7 },
-  { x: 5, y: 10, team: 'b', num: 10 },
-  { x: 2, y: -14, team: 'b', num: 6 },
-  { x: -18, y: -22, team: 'b', num: 2 },
-  { x: -22, y: -6, team: 'b', num: 4 },
-  { x: -22, y: 8, team: 'b', num: 5 },
-  { x: -16, y: 24, team: 'b', num: 3 },
-  { x: -46, y: 0, team: 'b', num: 1 },
-  { x: 50, y: 0, team: 'r', num: 1 },
-  { x: 38, y: -16, team: 'r', num: 2 },
-  { x: 40, y: -5, team: 'r', num: 4 },
-  { x: 40, y: 7, team: 'r', num: 5 },
-  { x: 36, y: 20, team: 'r', num: 3 },
-  { x: 26, y: -8, team: 'r', num: 6 }, // presses the passer
-  { x: 24, y: 8, team: 'r', num: 8 },
-  { x: 18, y: -1, team: 'r', num: 10 },
-  { x: 14, y: 14, team: 'r', num: 7 },
-  { x: 6, y: -2, team: 'r', num: 9 },
-  { x: -4, y: 6, team: 'r', num: 11 },
-]
-export const PASSER = 0
-export const RUNNER = 1
-export const PASS_AT = 4029.15
-const GOAL_TIME = 67 * 60 + 12 // the score bar shows 1–0 from here
-const OFF_BALL_RUNNER = 2
-
-/** Who has the ball: the passer until the pass arrives, then the runner. */
-function holderAt(gt: number) {
-  const ball = ballPos(gt)
-  const r = playerPos(RUNNER, gt)
-  return gt > PASS_AT && Math.hypot(ball.x - r.x, ball.y - r.y) < 1 ? RUNNER : PASSER
-}
-
-/** The n players of a team nearest to player i. */
-function nearest(i: number, gt: number, team: Team, n: number) {
-  const p = playerPos(i, gt)
-  return PLAYERS.map((_, j) => j)
-    .filter((j) => j !== i && j !== OFF_BALL_RUNNER && PLAYERS[j].team === team)
-    .sort((a, b) => {
-      const pa = playerPos(a, gt)
-      const pb = playerPos(b, gt)
-      return Math.hypot(pa.x - p.x, pa.y - p.y) - Math.hypot(pb.x - p.x, pb.y - p.y)
-    })
-    .slice(0, n)
-}
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
-
-export function playerPos(i: number, gt: number): Pt {
-  const b = PLAYERS[i]
-  const amp = i === 10 || i === 11 ? 1.5 : 6
-  let x = b.x + amp * Math.sin(gt * 0.11 + i * 1.7)
-  let y = b.y + amp * 0.5 * Math.sin(gt * 0.07 + i * 2.3)
-  if (i === RUNNER) {
-    // The runner bursts in behind once the pass is played.
-    const run = clamp(gt - (PASS_AT - 1), 0, 4) * 5
-    x += run
-    y += run * 0.45
+/** Where the broadcast camera looks: the ball, smoothed over a couple of seconds, so it pans like a real camera. */
+function followX(m: MatchData, df: number) {
+  let sum = 0
+  let n = 0
+  for (let k = -12; k <= 12; k += 2) {
+    sum += m.ballPos(df + k).x
+    n++
   }
-  return { x: clamp(x, -52, 52), y: clamp(y, -33, 33) }
-}
-
-export function ballPos(gt: number): Pt {
-  if (gt > PASS_AT - 3 && gt < PASS_AT + 9) {
-    const passer = playerPos(PASSER, gt)
-    const foot = { x: passer.x + 0.6, y: passer.y }
-    const runner = playerPos(RUNNER, gt)
-    const d = Math.hypot(runner.x - foot.x, runner.y - foot.y) || 1
-    const travel = Math.min(d, Math.max(0, gt - PASS_AT) * 18)
-    return { x: foot.x + ((runner.x - foot.x) / d) * travel, y: foot.y + ((runner.y - foot.y) / d) * travel }
-  }
-  // Away from the pass, the ball goes round the players: each holds it for a few seconds, then passes it on.
-  const slot = Math.floor(gt / 5)
-  const at = (n: number) => {
-    const p = playerPos(n % 22, gt)
-    return { x: p.x + 0.6, y: p.y }
-  }
-  const t = clamp01((gt - slot * 5 - 4.3) / 0.7)
-  const a = at(slot)
-  const b = at(slot + 1)
-  return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) }
+  return Math.max(-30, Math.min(30, sum / n))
 }
 
 // ---------------- Camera ----------------
@@ -102,11 +27,11 @@ export function ballPos(gt: number): Pt {
 const FOCAL = 1000
 type Cam = { pos: [number, number, number]; right: [number, number, number]; up: [number, number, number]; fwd: [number, number, number]; cx: number; cy: number }
 
-function makeCam(tilt: number): Cam {
+function makeCam(tilt: number, look: { x: number; y: number }, zoom: number): Cam {
   const t = tilt
   const phi = (lerp(24, 90, t) * Math.PI) / 180
-  const d = lerp(95, 238, t)
-  const target = [lerp(22, 0, t), lerp(2, 0, t), 0]
+  const d = lerp(lerp(95, 30, zoom), 238, t)
+  const target = [lerp(look.x, 0, t), lerp(look.y, 0, t), 0]
   const fwd: [number, number, number] = [0, Math.cos(phi), -Math.sin(phi)]
   const up: [number, number, number] = [0, Math.sin(phi), Math.cos(phi)]
   const pos: [number, number, number] = [target[0], target[1] - d * Math.cos(phi), d * Math.sin(phi)]
@@ -211,19 +136,13 @@ const Stands = ({ cam, opacity }: { cam: Cam; opacity: number }) => {
   )
 }
 
-/** The match clock, m:ss. */
-function fmt(gt: number) {
-  const total = Math.floor(gt)
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
-}
-
 const SANS = 'Helvetica Neue, Arial, sans-serif'
 
 /** Tapp'd's top bar, dropping in over the plot. */
 export const APP_BAR_H = 30
 
-/** `saved` turns the Save Project button's dot into a tick and lights its outline. */
-export const AppBar = ({ show, saved = 0 }: { show: number; saved?: number }) => {
+/** `saved` turns the Save Project button's dot into a tick and lights its outline. `match` names the loaded match. */
+export const AppBar = ({ show, saved = 0, match }: { show: number; saved?: number; match?: string }) => {
   if (show <= 0) return null
   const y = lerp(-34, 0, show)
   return (
@@ -237,6 +156,11 @@ export const AppBar = ({ show, saved = 0 }: { show: number; saved?: number }) =>
       <text x={112} y={20} fontFamily={SANS} fontSize={10} fill="#c7d3db">
         Choose Match
       </text>
+      {match && (
+        <text x={180} y={20} fontFamily={SANS} fontSize={10} fontWeight={700} fill="#fff">
+          {match}
+        </text>
+      )}
       <rect x={498} y={7} width={70} height={16} rx={3} fill="none" stroke={saved > 0 ? mix('#4d6b7d', APP.accent, saved) : '#4d6b7d'} />
       {saved < 1 && <circle cx={506} cy={15} r={2 * (1 - saved)} fill={APP.accent} />}
       {saved > 0 && (
@@ -252,18 +176,37 @@ export const AppBar = ({ show, saved = 0 }: { show: number; saved?: number }) =>
   )
 }
 
+/** Where the broadcast camera points at frame df, optionally cut in close on a player. */
+function lookAt(m: MatchData, df: number, zoomOn: number | null, zoom: number) {
+  return zoomOn !== null ? { x: lerp(followX(m, df), m.playerPos(zoomOn, df).x, zoom), y: lerp(2, m.playerPos(zoomOn, df).y, zoom) } : { x: followX(m, df), y: 2 }
+}
+
+/** Where a pitch point appears in the broadcast picture (640x356) at frame df: for drawings laid over the video. */
+export function broadcastPoint(df: number, p: { x: number; y: number }, zoomOn: number | null = null, zoom = 0, m: MatchData = VIC) {
+  const s = project(makeCam(0, lookAt(m, df, zoomOn, zoom), zoomOn !== null ? zoom : 0), p.x, p.y)
+  return { x: s.x, y: s.y }
+}
+
 export const Broadcast = ({
-  gt,
+  df,
   tilt = 0,
   markers = 0,
   appBar = 0,
+  zoomOn = null,
+  zoom = 0,
+  m = VIC,
+  score = '1 – 1',
 }: {
-  gt: number
+  df: number // the tracking frame (10 per second), fractional
   tilt?: number // 0 broadcast angle → 1 Tapp'd top-down
   markers?: number // Tapp'd markers fade-in
   appBar?: number // Tapp'd top bar slide-in
+  zoomOn?: number | null // a player the broadcast cuts in close on
+  zoom?: number
+  m?: MatchData // the match
+  score?: string // the score bar's score
 }) => {
-  const cam = makeCam(tilt)
+  const cam = makeCam(tilt, lookAt(m, df, zoomOn, zoom), zoomOn !== null ? zoom : 0)
   const app = clamp01((tilt - 0.35) / 0.65) // how far colours have moved to the app palette
   const hud = 1 - clamp01(tilt * 4)
   const figureOpacity = 1 - clamp01((tilt - 0.55) / 0.3)
@@ -272,7 +215,8 @@ export const Broadcast = ({
   const grass = mix('#557159', '#3d7a33', app)
   const stripe = mix('#5d7a61', '#478a3b', app)
   const line = mix('#a9c7b0', '#e6efe6', app)
-  const teamColor = (t: Team) => (t === 'b' ? mix('#5f7fa6', '#2f6fdb', app) : mix('#b5645c', '#e03b3b', app))
+  // Broadcast colours are the kits, washed out; the app's are the kits.
+  const teamColor = (t: Side) => mix(mix(m.teams[t].shirt, '#8a9098', 0.45), m.teams[t].shirt, app)
 
   const stripes = []
   for (let k = 0; k < 12; k += 2) {
@@ -280,26 +224,24 @@ export const Broadcast = ({
     stripes.push(<polygon key={k} points={poly(cam, [[x0, -34], [x0 + 8.75, -34], [x0 + 8.75, 34], [x0, 34]])} fill={stripe} />)
   }
 
-  const people = PLAYERS.map((p, i) => {
-    const pos = playerPos(i, gt)
+  const people = m.players.map((p, i) => {
+    const pos = m.playerPos(i, df)
     const feet = project(cam, pos.x, pos.y, 0)
     const head = project(cam, pos.x, pos.y, 1.75)
     return { i, team: p.team, num: p.num, feet, head, depth: feet.s }
   }).sort((a, b) => a.depth - b.depth)
 
-  const ball = ballPos(gt)
-  const bp = project(cam, ball.x, ball.y, 0.11)
+  const ball = m.ballPos(df)
+  const bp = project(cam, ball.x, ball.y, 0.11 + ball.z)
   const pxm = project(cam, 0, 0).s // pixels per metre near the centre
   const dotR = Math.max(3.5, 1.15 * pxm)
-  const goal = gt >= GOAL_TIME
 
-  const at = (i: number) => project(cam, playerPos(i, gt).x, playerPos(i, gt).y)
-  const holder = holderAt(gt)
-  const options = nearest(holder, gt, 'b', 2)
-  const presser = nearest(holder, gt, 'r', 1)[0]
-  const mover = playerPos(OFF_BALL_RUNNER, gt)
-  const runFrom = project(cam, mover.x, mover.y)
-  const runTo = project(cam, mover.x + 10, mover.y - 3)
+  const scr = (i: number) => project(cam, m.playerPos(i, df).x, m.playerPos(i, df).y)
+  const holder = m.holderAt(df)
+  const options = m.optionsAt(df).map((o) => o.to)
+  const pressers = m.pressersAt(df)
+  // An off-ball run in progress: a dashed line to where the runner will be 1.5s on.
+  const runs = m.runsAt(df).map((r) => ({ from: scr(r.player), to: project(cam, m.playerPos(r.player, df + 15).x, m.playerPos(r.player, df + 15).y) }))
 
   return (
     <g>
@@ -314,10 +256,12 @@ export const Broadcast = ({
         ))}
       </g>
 
-      {/* Tapp'd markers: off-ball run, passing options, pressure, possession */}
+      {/* Tapp'd markers: off-ball runs */}
       {markers > 0 && (
         <g opacity={markers}>
-          <line x1={runFrom.x} y1={runFrom.y} x2={runTo.x} y2={runTo.y} stroke={APP.run} strokeWidth={2} strokeDasharray="5 4" strokeLinecap="round" />
+          {runs.map((r, i) => (
+            <line key={i} x1={r.from.x} y1={r.from.y} x2={r.to.x} y2={r.to.y} stroke={APP.run} strokeWidth={2} strokeDasharray="5 4" strokeLinecap="round" />
+          ))}
         </g>
       )}
 
@@ -329,13 +273,13 @@ export const Broadcast = ({
               <g opacity={figureOpacity}>
                 <ellipse cx={feet.x} cy={feet.y} rx={0.5 * feet.s} ry={0.16 * feet.s} fill="#000" opacity={0.25} />
                 <line x1={feet.x} y1={feet.y - w / 2} x2={head.x} y2={head.y + w} stroke={teamColor(team)} strokeWidth={w * 1.6} strokeLinecap="round" />
-                <circle cx={head.x} cy={head.y} r={w * 0.9} fill={teamColor(team)} />
+                <circle cx={head.x} cy={head.y} r={w * 0.9} fill={mix('#b88a6c', '#c8987a', app)} />
               </g>
             )}
             {dotOpacity > 0 && (
               <g opacity={dotOpacity}>
                 <circle cx={feet.x} cy={feet.y} r={dotR} fill={teamColor(team)} stroke="#0d1a22" strokeWidth={0.8} />
-                <text x={feet.x} y={feet.y + dotR * 0.38} fontFamily={SANS} fontSize={dotR * 1.05} fontWeight={700} fill="#fff" textAnchor="middle">
+                <text x={feet.x} y={feet.y + dotR * 0.38} fontFamily={SANS} fontSize={dotR * 1.05} fontWeight={700} fill={m.teams[team].number} textAnchor="middle">
                   {num}
                 </text>
               </g>
@@ -346,11 +290,13 @@ export const Broadcast = ({
 
       {markers > 0 && (
         <g opacity={markers} fill="none" strokeWidth={1.8}>
-          <circle cx={at(holder).x} cy={at(holder).y} r={dotR + 3} stroke={APP.possession} />
+          {holder !== null && <circle cx={scr(holder).x} cy={scr(holder).y} r={dotR + 3} stroke={APP.possession} />}
           {options.map((i) => (
-            <circle key={i} cx={at(i).x} cy={at(i).y} r={dotR + 3} stroke={APP.option} />
+            <circle key={i} cx={scr(i).x} cy={scr(i).y} r={dotR + 3} stroke={APP.option} />
           ))}
-          <circle cx={at(presser).x} cy={at(presser).y} r={dotR + 3} stroke={APP.press} />
+          {pressers.map((i) => (
+            <circle key={`p${i}`} cx={scr(i).x} cy={scr(i).y} r={dotR + 3} stroke={APP.press} />
+          ))}
         </g>
       )}
 
@@ -361,10 +307,10 @@ export const Broadcast = ({
         <g opacity={hud}>
           <rect x={12} y={72} width={176} height={26} rx={4} fill="#1d2128" opacity={0.9} />
           <text x={22} y={90} fontFamily={SANS} fontSize={14} fontWeight={700} fill="#f2efe6">
-            BLU {goal ? 1 : 0} – 0 RED
+            {`${m.teams.h.acronym} ${score} ${m.teams.a.acronym}`}
           </text>
           <text x={178} y={90} fontFamily="Menlo, monospace" fontSize={14} fontWeight={700} fill="#e9d38a" textAnchor="end">
-            {fmt(gt)}
+            {m.fmtClock(df)}
           </text>
         </g>
       )}

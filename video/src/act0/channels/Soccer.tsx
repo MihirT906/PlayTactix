@@ -192,4 +192,32 @@ const Ink = ({ c }: { c: number }) => {
   )
 }
 
-export const Soccer = { Picture, Ink }
+/** The touchscreen on its own after the drag, for the studio wide shot: no pundit's arm and no channel bug. */
+const Bare = () => (
+  <g>
+    <Board />
+    {DISCS.map((d, i) => (
+      <Disc key={i} {...d} at={i === DRAGGED ? DRAG[2] : d.at} />
+    ))}
+    <Ink c={WITHDRAW.to} />
+  </g>
+)
+
+/** The touchscreen at frame c of the drag, without the pundit's arm or the channel bug: the telestrator operator's
+ * tablet, which drives what the pundit's screen shows. */
+const Board1 = ({ c }: { c: number }) => {
+  const lifted = c >= PRESS && c < DROP ? 1 : 0
+  return (
+    <g>
+      <Board />
+      {DISCS.map((d, i) => (i === DRAGGED ? null : <Disc key={i} {...d} />))}
+      <Disc {...DISCS[DRAGGED]} at={draggedAt(c)} lifted={lifted} />
+      <Ink c={c} />
+    </g>
+  )
+}
+
+/** Where the dragged disc is at frame c, in TV space (for the operator's stylus). */
+const dragPoint = (c: number) => draggedAt(c)
+
+export const Soccer = { Picture, Ink, Bare, Board: Board1, dragPoint, PRESS_AT: PRESS, DRAG_END: WITHDRAW.to }

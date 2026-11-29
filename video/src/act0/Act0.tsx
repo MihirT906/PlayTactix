@@ -1,31 +1,43 @@
-// Act 0: Cold open. A viewer on the couch flicks through three channels of pundits breaking down a play,
-// then switches the TV off: "Ever wanted to do it yourself?"
+// Act 0: Cold open. "Introducing Tapp'd", a preview of it on a real goal, "The new way to break down a match.", then
+// "You've seen the pros do it. But ever thought about what it takes?" as the living room fades up. Then how three
+// people break down a play today, each ending on its limit:
+//  the fan: a pundit on TV, and the control room behind the picture ("A TV breakdown needs a crew.")
+//  the creator: an arrow drawn in a video editor, left pointing at nothing by a camera cut ("A video editor isn't
+//    made for tactics.")
+//  the coach: scrubbing for the run, then a whiteboard that doesn't match the video ("A whiteboard can't play the
+//    match.")
+// Then straight on to Act 2.
 import { AbsoluteFill, useCurrentFrame } from 'remotion'
 import { hump, progress } from '../anim'
-import { Basketball } from './channels/Basketball'
+import { Introducing } from '../opening/Introducing'
+import { CARD_FONT } from '../TitleCard'
 import { Football } from './channels/Football'
 import { Soccer } from './channels/Soccer'
 import { RoomBack, RoomDefs, TV_H, TV_W, Tv, Viewer } from './LivingRoom'
+import { Creator } from './Creator'
+import { LockerShots } from './LockerShots'
+import { ControlRoom, HOLD_C } from './ControlRoom'
 import {
-  type Caption,
-  OFF,
-  OFF_CAPTION,
+  BUT_AT,
+  CONTROL,
+  CREATOR,
+  L0,
+  OPENING,
+  PROS,
+  PROS_LINE,
   OSD_FRAMES,
   PRESSES,
+  PUSH,
   ROLL_FRAMES,
   ROOM_IN,
   STATIC_FRAMES,
-  TITLE,
   camera,
   channelAt,
 } from './timeline'
 
-const FONT = 'Helvetica Neue, Helvetica, Arial, sans-serif'
-
 type ChannelArt = { Picture: (props: { c: number }) => React.ReactNode; Ink: (props: { c: number }) => React.ReactNode; glow: string }
 const ART: Record<number, ChannelArt> = {
   4: { ...Football, glow: '#9fc09a' },
-  7: { ...Basketball, glow: '#c9b48a' },
   9: { ...Soccer, glow: '#8fbf8a' },
 }
 const STATIC_GLOW = '#9aa6b8'
@@ -66,26 +78,24 @@ const Screen = ({ f }: { f: number }) => {
   const ch = channelAt(f)
   const art = ch ? ART[ch.num] : undefined
   const c = ch ? f - ch.start : 0
+  // The pundit reaches in and presses a disc, and holds there: the drag happens in the control room.
+  const cc = Math.min(c, HOLD_C)
   // After the static, the picture rolls down into place.
   const roll = ch ? 1 - progress(c, STATIC_FRAMES, STATIC_FRAMES + ROLL_FRAMES) : 0
 
-  // Switching off: squash to a bright line, then to a dot, then nothing.
-  const k = f - OFF
-  const sy = f < OFF ? 1 : Math.max(0.006, 1 - progress(k, 0, 5))
-  const sx = f < OFF ? 1 : 1 - progress(k, 5, 10) * 0.995
-  const white = f < OFF ? 0 : progress(k, 0, 4)
-  const gone = f < OFF ? 0 : progress(k, 10, 16)
+  // As the camera pushes through the screen, the scanlines and vignette fall away.
+  const through = progress(f, PUSH.to - 10, PUSH.to)
 
   return (
     <g>
       <ScreenDefs f={f} />
-      <g opacity={1 - gone} transform={`translate(${TV_W / 2} ${TV_H / 2}) scale(${sx} ${sy}) translate(${-TV_W / 2} ${-TV_H / 2})`}>
+      <g>
         {art && (!ch || c >= STATIC_FRAMES) ? (
           <g transform={`translate(0 ${-TV_H * 0.35 * roll})`}>
             <g filter="url(#washout)">
-              <art.Picture c={c} />
+              <art.Picture c={cc} />
             </g>
-            <art.Ink c={c} />
+            <art.Ink c={cc} />
             {roll > 0 && <rect y={TV_H * (1 - 0.35 * roll)} width={TV_W} height={TV_H} fill="#0c0d10" />}
           </g>
         ) : (
@@ -107,50 +117,73 @@ const Screen = ({ f }: { f: number }) => {
             {`CH ${String(ch.num).padStart(2, '0')}`}
           </text>
         )}
-        <rect width={TV_W} height={TV_H} fill="url(#scanlines)" />
-        <rect width={TV_W} height={TV_H} fill="url(#vignette)" />
-        {white > 0 && <rect width={TV_W} height={TV_H} fill="#f4f6ff" opacity={white} />}
+        <rect width={TV_W} height={TV_H} fill="url(#scanlines)" opacity={1 - through} />
+        <rect width={TV_W} height={TV_H} fill="url(#vignette)" opacity={1 - through} />
       </g>
     </g>
   )
 }
 
-const CentredCaption = ({ f, c }: { f: number; c: Caption }) => {
-  const opacity = progress(f, c.from, c.from + 8) * (1 - progress(f, c.to - 6, c.to))
-  if (opacity <= 0) return null
+/** "You've seen the pros do it.", centred, over the living room as it fades up, then "But ever thought about what it takes?" under it. */
+const ProsLine = ({ f }: { f: number }) => {
+  const out = 1 - progress(f, PROS.to - 10, PROS.to)
+  const v = progress(f, PROS.from + 4, PROS.from + 16) * out
+  const b = progress(f, BUT_AT, BUT_AT + 10) * out
+  if (v <= 0) return null
   return (
-    <text x={960} y={560} opacity={opacity} fontFamily={FONT} fontSize={72} fontWeight={700} fill="#f4f1ea" textAnchor="middle">
-      {c.text}
-    </text>
+    <g fontFamily={CARD_FONT} fontSize={80} fontWeight={700} textAnchor="middle">
+      <rect width={1920} height={1080} fill="#000" opacity={0.35 * v} />
+      <text x={960} y={505} opacity={v} transform={`translate(0 ${(1 - v) * 10})`} fill="#f4f1ea">
+        {PROS_LINE.text}
+      </text>
+      <text x={960} y={615} opacity={b} transform={`translate(0 ${(1 - b) * 10})`}>
+        <tspan fill="#f4f1ea">{PROS_LINE.but.lead} </tspan>
+        <tspan fill="#fe7f2d">{PROS_LINE.but.accent}</tspan>
+      </text>
+    </g>
+  )
+}
+
+/** The fan's scene: the couch, CH 9, and the push into the TV. */
+const LivingRoomShot = ({ f }: { f: number }) => {
+  const cam = camera(f)
+  const ch = channelAt(f)
+  const glowColor = (ch && ART[ch.num]?.glow) || STATIC_GLOW
+  const press = Math.max(...PRESSES.map((p) => hump(f, p, p + 1, p + 3, p + 5)))
+  const led = Math.max(...PRESSES.map((p) => hump(f, p, p + 1, p + 2, p + 4)))
+  // Black until the opening has been read, then the room fades up under the pros line.
+  const dark = 1 - progress(f, ROOM_IN.from, ROOM_IN.to)
+  return (
+    <svg width={1920} height={1080} viewBox="0 0 1920 1080">
+      <RoomDefs glowColor={glowColor} />
+      <g transform={`translate(960 540) scale(${cam.z}) translate(${-cam.cx} ${-cam.cy})`}>
+        <RoomBack glow={1} />
+        <Tv>
+          <Screen f={f} />
+        </Tv>
+        <Viewer rim={glowColor} press={press} led={led} />
+      </g>
+      {dark > 0 && <rect width={1920} height={1080} fill="#000" opacity={dark} />}
+      <ProsLine f={f} />
+    </svg>
   )
 }
 
 export const Act0 = () => {
   const f = useCurrentFrame()
-  const cam = camera(f)
-  const ch = channelAt(f)
-  const glowColor = (ch && ART[ch.num]?.glow) || STATIC_GLOW
-  const glow = f < OFF ? 1 : 1 - progress(f - OFF, 2, 12)
-  const press = Math.max(...PRESSES.map((p) => hump(f, p, p + 1, p + 3, p + 5)))
-  const led = Math.max(...PRESSES.map((p) => hump(f, p, p + 1, p + 2, p + 4)))
-  // Black until the title has been read, then the room fades up; it falls dark again once the TV is off.
-  const dark = f < OFF ? 1 - progress(f, ROOM_IN.from, ROOM_IN.to) : progress(f - OFF, 4, 16)
-
+  // The control room takes over as the camera fills the frame with the TV: the same picture, now the program monitor.
+  const control = progress(f, CONTROL.from - 3, CONTROL.from + 3)
   return (
     <AbsoluteFill style={{ backgroundColor: '#000' }}>
-      <svg width={1920} height={1080} viewBox="0 0 1920 1080">
-        <RoomDefs glowColor={glowColor} />
-        <g transform={`translate(960 540) scale(${cam.z}) translate(${-cam.cx} ${-cam.cy})`}>
-          <RoomBack glow={glow} />
-          <Tv>
-            <Screen f={f} />
-          </Tv>
-          <Viewer rim={glowColor} press={press} led={led} />
-        </g>
-        {dark > 0 && <rect width={1920} height={1080} fill="#000" opacity={dark} />}
-        <CentredCaption f={f} c={TITLE} />
-        <CentredCaption f={f} c={OFF_CAPTION} />
-      </svg>
+      {f < OPENING.to && <Introducing f={f} />}
+      {f >= OPENING.to - 2 && f < CONTROL.from + 3 && <LivingRoomShot f={f} />}
+      {f >= CONTROL.from - 3 && f < CONTROL.to && (
+        <AbsoluteFill style={{ opacity: control }}>
+          <ControlRoom s={f - CONTROL.from} />
+        </AbsoluteFill>
+      )}
+      {f >= CREATOR.from && f < CREATOR.to && <Creator s={f - CREATOR.from} />}
+      {f >= L0 && <LockerShots k={f - L0} />}
     </AbsoluteFill>
   )
 }

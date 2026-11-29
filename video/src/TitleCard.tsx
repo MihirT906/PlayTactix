@@ -43,3 +43,22 @@ export const TitleCard = ({ f, card }: { f: number; card: Card }) => {
     </AbsoluteFill>
   )
 }
+
+/** Act 0's scene captions: the scene dims and a line fades in over it, centred, last phrase in orange. `at` is the
+ * frame the dim starts; the line holds until `to`. Drawn inside an SVG of 1920x1080. */
+export const SceneCaption = ({ f, at, to, lead, accent }: { f: number; at: number; to: number; lead: string; accent: string }) => {
+  const dim = progress(f, at, at + 12) * 0.6
+  const text = progress(f, at + 8, at + 18) * (1 - progress(f, to - 6, to))
+  if (dim <= 0) return null
+  return (
+    <g>
+      <rect width={1920} height={1080} fill="#000" opacity={dim} />
+      {text > 0 && (
+        <text x={960} y={560} opacity={text} transform={`translate(0 ${(1 - text) * 10})`} fontFamily={CARD_FONT} fontSize={80} fontWeight={700} textAnchor="middle">
+          <tspan fill="#f4f1ea">{lead} </tspan>
+          <tspan fill={ACCENT}>{accent}</tspan>
+        </text>
+      )}
+    </g>
+  )
+}

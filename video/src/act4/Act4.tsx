@@ -1,53 +1,43 @@
-// Act 4: Close. Picks up on Act 3's saved project, shrunk into a card. The card settles while the finished clip
-// replays inside it, the Tapp'd logo resolves above, then the headline and the call to action. Ends on black, so
-// the video loops cleanly back into Act 0's black title card.
+// Act 4: Close. Out of the split screen's navy, the Tapp'd logo plays the website's intro (the player runs out of the
+// word to meet a ball bouncing in), then the headline, who it's for, and the call to action. Ends on black.
 import { AbsoluteFill, useCurrentFrame } from 'remotion'
-import { LogoLockup } from '../Logo'
-import { lerp, linear, progress, track } from '../anim'
-import { ACT3_DURATION, AppCard, AppScreen, Backdrop, CARD_END } from '../act3/Act3'
+import { progress } from '../anim'
+import { AnimatedLogo, LOGO_INTRO_LEN } from '../brand/AnimatedLogo'
 import { C, SANS } from '../act3/Pitch'
-import { DISPLAY } from '../act3/Ui'
-import { MOVE_END } from '../act3/play'
+import { DISPLAY } from '../fonts'
 
-export const ACT4_DURATION = 150 // 5.0s
-
-const SETTLE = [4, 30] as const
-const CARD = { scale: 0.5, cy: 500 }
-const LOGO = [18, 38] as const
-const HEADLINE = [40, 58] as const
-const CTA = [64, 78] as const
-const FADE_OUT = [135, 150] as const
-
-// The clip replays from the start once the card begins to settle.
-const REPLAY_FROM = 12
-const moveTime = (f: number) => (f < REPLAY_FROM ? MOVE_END : track(f, [[REPLAY_FROM, 0], [REPLAY_FROM + 120, MOVE_END]], linear))
+const LOGO_AT = 8
+const SETTLED = LOGO_AT + LOGO_INTRO_LEN
+const HEADLINE = [SETTLED + 2, SETTLED + 18] as const
+const SUB = [SETTLED + 14, SETTLED + 28] as const
+const CTA = [SETTLED + 26, SETTLED + 40] as const
+export const ACT4_DURATION = SETTLED + 120
+const FADE_OUT = [ACT4_DURATION - 15, ACT4_DURATION] as const
 
 export const Act4 = () => {
   const f = useCurrentFrame()
-  const settle = progress(f, ...SETTLE)
-  const logo = progress(f, ...LOGO)
+  const logoIn = progress(f, 0, 8)
   const headline = progress(f, ...HEADLINE)
+  const sub = progress(f, ...SUB)
   const cta = progress(f, ...CTA)
   const dark = progress(f, ...FADE_OUT)
 
   return (
-    <AbsoluteFill style={{ backgroundColor: '#0e171e' }}>
+    <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 45%, #233d4d 0%, #0e171e 75%)' }}>
       <svg width={1920} height={1080} viewBox="0 0 1920 1080" style={{ position: 'absolute' }}>
-        <Backdrop />
-        <AppCard scale={lerp(CARD_END.scale, CARD.scale, settle)} cy={lerp(CARD_END.cy, CARD.cy, settle)}>
-          <AppScreen f={ACT3_DURATION - 1} m={moveTime(f)} toast={1 - progress(f, 0, 10)} />
-        </AppCard>
-
-        {/* Headline */}
+        <g opacity={logoIn}>
+          <AnimatedLogo f={f - LOGO_AT} size={190} baseline={500} />
+        </g>
         <g opacity={headline} transform={`translate(0 ${(1 - headline) * 18})`}>
-          <text x={960} y={872} fontFamily={DISPLAY} fontSize={88} fontWeight={800} textAnchor="middle" letterSpacing={0.5}>
-            <tspan fill="#fff">Turn Match Data Into </tspan>
-            <tspan fill={C.accent}>Tactical Stories.</tspan>
+          <text x={960} y={690} fontFamily={DISPLAY} fontSize={92} fontWeight={800} textAnchor="middle" letterSpacing={0.5}>
+            <tspan fill="#fff">You saw it. </tspan>
+            <tspan fill={C.accent}>Now show it.</tspan>
           </text>
         </g>
-
-        {/* Call to action */}
-        <g opacity={cta} transform={`translate(960 975) scale(${0.9 + 0.1 * cta})`}>
+        <text x={960} y={750} opacity={sub} fontFamily={SANS} fontSize={32} fontWeight={600} fill="#c7d3db" textAnchor="middle">
+          For coaches, analysts and fans.
+        </text>
+        <g opacity={cta} transform={`translate(960 870) scale(${0.9 + 0.1 * cta})`}>
           <rect x={-200} y={-38} width={400} height={76} rx={38} fill={C.accent} />
           <text x={-14} y={11} fontFamily={SANS} fontSize={31} fontWeight={700} fill="#fff" textAnchor="middle">
             Build your first clip
@@ -55,19 +45,6 @@ export const Act4 = () => {
           <path d="M150 0 h26 M164 -11 L176 0 L164 11" stroke="#fff" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </g>
       </svg>
-
-      {/* Logo lockup: the Tapp'd mark and wordmark, above the card. */}
-      <LogoLockup
-        size={118}
-        style={{
-          position: 'absolute',
-          top: 92,
-          left: 0,
-          width: 1920,
-          opacity: logo,
-          transform: `translateY(${(1 - logo) * -16}px) scale(${0.92 + 0.08 * logo})`,
-        }}
-      />
 
       {dark > 0 && <AbsoluteFill style={{ backgroundColor: '#000', opacity: dark }} />}
     </AbsoluteFill>

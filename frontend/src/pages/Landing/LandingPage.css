@@ -61,3 +61,5 @@
 .feature-showcase-media { aspect-ratio: 16 / 9; }
 .feature-showcase-media video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; border: 1px solid var(--surface-subtle-border); }
 .feature-showcase-missing { display: grid; place-items: center; height: 100%; border: 1px dashed var(--surface-subtle-border); background: var(--surface-subtle-background); color: var(--color-text-muted); }
+.landing-text a { color: var(--color-text-primary); }
+.landing-closing-text { margin: 0 0 1.5rem; }

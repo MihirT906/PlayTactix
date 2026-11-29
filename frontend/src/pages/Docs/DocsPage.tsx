@@ -3,6 +3,7 @@ import { FaArrowRight } from 'react-icons/fa'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { APP_CONFIG } from '../../config'
 import DocsHomeCards from './DocsHomeCards'
+import DocsHomeFeature from './DocsHomeFeature'
 import DocsPager from './DocsPager'
 import DocsSidebar from './DocsSidebar'
 import { DOCS_CONTENT } from './content'
@@ -41,6 +42,7 @@ export default function DocsPage({ guide }: { guide: DocsGuideId }) {
                 What is {APP_CONFIG.brand.title}?
               </Link>
             </div>
+            <DocsHomeFeature />
             <DocsHomeCards />
           </>
         )}

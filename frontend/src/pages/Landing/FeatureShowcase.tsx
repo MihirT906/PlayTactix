@@ -18,7 +18,9 @@ const FEATURES: Feature[] = [
   {
     title: "See what video can't show",
     body: 'Was the pass really on? Was there space to run into? Overlays like pitch control and pass probability put the answer on the pitch, where everyone can see it.',
-    media: 'workspace-overlay.mp4',
+    media: 'overlays.mp4',
+    // Pitch Control and Pass Probability, the first two overlays in it.
+    end: 15.6,
   },
   {
     title: 'Draw on the play as it moves',
@@ -29,6 +31,7 @@ const FEATURES: Feature[] = [
     title: 'Tell the story in one clip',
     body: 'Pull the moments that make your case into one clip. Save it, send it, and get a proper debate going.',
     media: 'workspace-story.mp4',
+    end: 18.7,
   },
 ]
 

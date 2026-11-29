@@ -14,6 +14,11 @@ export const APP_CONFIG = {
 	brand: {
 		title: "Tapp'd",
 	},
+	// TODO: placeholders. Point these at the real forms before the landing page ships.
+	contact: {
+		requestMatchUrl: 'https://example.com/request-a-match',
+		getInTouchUrl: 'https://example.com/get-in-touch',
+	},
 	timing: {
 		chunkSize: 300,
 		// Footage kept in memory, in minutes. Clips longer than this refetch their start on every loop.
